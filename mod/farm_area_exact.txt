@@ -10,11 +10,10 @@ include("SOVIETInstructions.txt");
 //                                      as a fraction (1.0 = 100%, capped 2.0 = 200%)
 //  We sum (fMineQualityOfSource/100) over the farm's fields for an EXACT total area
 //  (terrain-clipped fields included), and compute the ACTUAL harvest using each
-//  field's real fertility: sum( field_ha x yield x fertility ). The 50/100/150/200%
-//  rows are kept as reference tiers.
+//  field's real fertility: sum( field_ha x yield x fertility ).
 //  Yield: ~62.37 t/ha @100% (seasons on) / ~25.13 (seasons off).
 //  Note: if the fertility patch is NOT applied, fCurrentProduction reads 0 for
-//  fields, so the "Actual" line shows 0 -- the tier rows still work.
+//  fields, so the "Actual" line shows 0.
 //==============================================================================
 
 defineVariable(int,         nNum);
@@ -41,10 +40,6 @@ defineVariable(float,       avgFert);      // area-weighted average fertility fr
 defineVariable(float,       tActual);      // actual harvest at current fertility
 defineVariable(float,       fTmp);
 defineVariable(float,       tPerHa);       // yield t/ha @100%
-defineVariable(float,       t050);
-defineVariable(float,       t100);
-defineVariable(float,       t150);
-defineVariable(float,       t200);
 defineVariable(float,       fDisp);
 
 defineVariable(char,        cNL);          // line break (ASCII 10)
@@ -125,13 +120,6 @@ defineFunction(main, void)
 			avgFert = avgFert / totalHa;
 		}
 
-		//--- tonnage tiers (reference) ---------------------------------------
-		t100 = totalHa;
-		t100 = t100 * tPerHa;
-		t050 = t100;   t050 = t050 * 0.5;
-		t150 = t100;   t150 = t150 * 1.5;
-		t200 = t100;   t200 = t200 * 2.0;
-
 		//--- message ---------------------------------------------------------
 		strcpy(sMsg, "Farm #");
 		strcat(sMsg, targetFarm);
@@ -161,24 +149,6 @@ defineFunction(main, void)
 		strcat(sMsg, fDisp);
 		strcat(sMsg, "% avg fert): ");
 		strcat(sMsg, tActual);
-		strcat(sMsg, " t");
-		strcat(sMsg, cNL);
-		strcat(sMsg, "-- reference tiers --");
-		strcat(sMsg, cNL);
-		strcat(sMsg, "50%:  ");
-		strcat(sMsg, t050);
-		strcat(sMsg, " t");
-		strcat(sMsg, cNL);
-		strcat(sMsg, "100%: ");
-		strcat(sMsg, t100);
-		strcat(sMsg, " t");
-		strcat(sMsg, cNL);
-		strcat(sMsg, "150%: ");
-		strcat(sMsg, t150);
-		strcat(sMsg, " t");
-		strcat(sMsg, cNL);
-		strcat(sMsg, "200%: ");
-		strcat(sMsg, t200);
 		strcat(sMsg, " t");
 		Window_ShowCharArray(sMsg);
 	}

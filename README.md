@@ -91,8 +91,8 @@ If you'd rather not run anyone's code: open `SOVIET64.exe` in any hex editor,
 search for the byte sequence `8B 89 F8 0D 00 00 89 08` (it occurs exactly
 once), change the `F8 0D` to `30 0E`, save. That *is* the area patch. The
 fertility patch builds a code cave with computed jump offsets, which isn't
-practical by hand — use option A or B for it, or live with the reference
-tonnage tiers the script shows anyway.
+practical by hand — use option A or B for it (with only the area patch the
+script shows the exact area, but the Actual harvest line reads 0).
 
 ---
 
