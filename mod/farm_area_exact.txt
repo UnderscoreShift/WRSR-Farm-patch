@@ -1,0 +1,187 @@
+include("SOVIETInstructions.txt");
+
+//==============================================================================
+//  farm_area_exact.txt  -  EXACT farm field area + crop tonnage
+//  (open a FARM window, then run)
+//
+//  REQUIRES two exe patches (both in this mod folder):
+//    farm_area_expose_patch.py      -> Building.fMineQualityOfSource = field area x100
+//    farm_fertility_expose_patch.py -> Building.fCurrentProduction   = field fertility
+//                                      as a fraction (1.0 = 100%, capped 2.0 = 200%)
+//  We sum (fMineQualityOfSource/100) over the farm's fields for an EXACT total area
+//  (terrain-clipped fields included), and compute the ACTUAL harvest using each
+//  field's real fertility: sum( field_ha x yield x fertility ). The 50/100/150/200%
+//  rows are kept as reference tiers.
+//  Yield: ~62.37 t/ha @100% (seasons on) / ~25.13 (seasons off).
+//  Note: if the fertility patch is NOT applied, fCurrentProduction reads 0 for
+//  fields, so the "Actual" line shows 0 -- the tier rows still work.
+//==============================================================================
+
+defineVariable(int,         nNum);
+defineVariable(int,         i);
+defineVariable(int,         k);
+defineVariable(int,         outIdx);
+defineVariable(Building,     farm);
+defineVariable(Building,     fld);
+defineVariable(int,         bOpen);
+defineVariable(int,         bFocus);
+defineVariable(int,         targetFarm);
+defineVariable(int,         bImperial);    // 1 = imperial (acres), 0 = metric (ha)
+defineVariable(int,         bSeasons);
+defineVariable(GameSetting,  gs);
+
+defineVariable(int,         nCnst);
+defineVariable(int,         fieldCount);
+defineVariable(float,       totalHa);
+defineVariable(float,       fArea);        // per-field area x100 (from the patched member)
+defineVariable(float,       fHa);          // per-field hectares
+defineVariable(float,       fFert);        // per-field fertility fraction (from the patched member)
+defineVariable(float,       fFertSum);     // sum of (fHa * fFert) -> for weighted avg
+defineVariable(float,       avgFert);      // area-weighted average fertility fraction
+defineVariable(float,       tActual);      // actual harvest at current fertility
+defineVariable(float,       fTmp);
+defineVariable(float,       tPerHa);       // yield t/ha @100%
+defineVariable(float,       t050);
+defineVariable(float,       t100);
+defineVariable(float,       t150);
+defineVariable(float,       t200);
+defineVariable(float,       fDisp);
+
+defineVariable(char,        cNL);          // line break (ASCII 10)
+defineArray(char[512],      sMsg);
+
+defineFunction(main, void)
+{
+	InitConstants();
+	GetGameUnitSetup(bImperial);
+	gs.GetCurrentGameSettigns();         // API spells it "Settigns" (missing 2nd n)
+	bSeasons = gs.SeasonsEnabled;
+
+	if (bSeasons ? 1) { tPerHa = 62.37; }    // seasons on
+	else()            { tPerHa = 25.13; }    // seasons off
+
+	cNL = 10;
+
+	//--- find the FARM whose info window is open -----------------------------
+	targetFarm = -1;
+	Building_GetNumberOfBuildings(nNum);
+	for (i = 0, i < nNum, i = i + 1)
+	{
+		farm.GetDataByIndex(i);
+		if (farm.nValidRead & farm.nType ? BUILDINGTYPE_FARM)
+		{
+			Building_HasWindowOpen(i, bOpen, bFocus);
+			if (bOpen) { targetFarm = i; }
+		}
+	}
+
+	if (targetFarm < 0)
+	{
+		strcpy(sMsg, "Open a FARM window first, then run this script.");
+		Window_ShowCharArray(sMsg);
+	}
+	else()
+	{
+		farm.GetDataByIndex(targetFarm);
+		nCnst = farm.nConstructionBuildingNum;
+
+		fieldCount = 0;
+		totalHa    = 0.0;
+		fFertSum   = 0.0;
+		tActual    = 0.0;
+
+		for (k = 0, k < nCnst, k = k + 1)
+		{
+			Building_ConstructionBuilding_GetID(targetFarm, k, outIdx);
+			fld.GetDataByIndex(outIdx);
+			if (fld.nValidRead & fld.nType ? BUILDINGTYPE_FIELD)
+			{
+				fieldCount = fieldCount + 1;
+				fArea = fld.fMineQualityOfSource;   // = field area x100 (via area patch)
+				fHa   = fArea;
+				fHa   = fHa * 0.01;                 // -> hectares
+				totalHa = totalHa + fHa;
+
+				fFert = fld.fCurrentProduction;     // = fertility fraction (via fertility patch)
+
+				//-- actual harvest for this field = ha * yield * fertility --
+				fTmp = fHa;
+				fTmp = fTmp * tPerHa;
+				fTmp = fTmp * fFert;
+				tActual = tActual + fTmp;
+
+				//-- accumulate for area-weighted average fertility ----------
+				fTmp = fHa;
+				fTmp = fTmp * fFert;
+				fFertSum = fFertSum + fTmp;
+			}
+		}
+
+		//--- area-weighted average fertility (guard divide-by-zero) ----------
+		avgFert = 0.0;
+		if (totalHa > 0.0)
+		{
+			avgFert = fFertSum;
+			avgFert = avgFert / totalHa;
+		}
+
+		//--- tonnage tiers (reference) ---------------------------------------
+		t100 = totalHa;
+		t100 = t100 * tPerHa;
+		t050 = t100;   t050 = t050 * 0.5;
+		t150 = t100;   t150 = t150 * 1.5;
+		t200 = t100;   t200 = t200 * 2.0;
+
+		//--- message ---------------------------------------------------------
+		strcpy(sMsg, "Farm #");
+		strcat(sMsg, targetFarm);
+		strcat(sMsg, "  Seasons: ");
+		if (bSeasons ? 1) { strcat(sMsg, "ON"); }
+		else()            { strcat(sMsg, "OFF"); }
+		strcat(sMsg, cNL);
+		strcat(sMsg, fieldCount);
+		strcat(sMsg, " fields, total ");
+		if (bImperial ? 1)
+		{
+			fDisp = totalHa;
+			fDisp = fDisp * 2.47105;        // hectares -> acres
+			strcat(sMsg, fDisp);
+			strcat(sMsg, " ac");
+		}
+		else()
+		{
+			strcat(sMsg, totalHa);
+			strcat(sMsg, " ha");
+		}
+		strcat(sMsg, cNL);
+		//--- ACTUAL harvest at current fertility -----------------------------
+		strcat(sMsg, "Actual (");
+		fDisp = avgFert;
+		fDisp = fDisp * 100.0;              // fraction -> %
+		strcat(sMsg, fDisp);
+		strcat(sMsg, "% avg fert): ");
+		strcat(sMsg, tActual);
+		strcat(sMsg, " t");
+		strcat(sMsg, cNL);
+		strcat(sMsg, "-- reference tiers --");
+		strcat(sMsg, cNL);
+		strcat(sMsg, "50%:  ");
+		strcat(sMsg, t050);
+		strcat(sMsg, " t");
+		strcat(sMsg, cNL);
+		strcat(sMsg, "100%: ");
+		strcat(sMsg, t100);
+		strcat(sMsg, " t");
+		strcat(sMsg, cNL);
+		strcat(sMsg, "150%: ");
+		strcat(sMsg, t150);
+		strcat(sMsg, " t");
+		strcat(sMsg, cNL);
+		strcat(sMsg, "200%: ");
+		strcat(sMsg, t200);
+		strcat(sMsg, " t");
+		Window_ShowCharArray(sMsg);
+	}
+
+	end();
+}
